@@ -4,10 +4,18 @@ import { automaticallyTranslate } from "discourse/lib/content-localization";
 import { withPluginApi } from "discourse/lib/plugin-api";
 import I18n, { i18n } from "discourse-i18n";
 import AiChatTranslationLocalizationUpdateAdapter from "discourse/plugins/ai-chat-translation/discourse/lib/ai-chat-translation-localization-update-adapter";
-import ChatChannelSubscriptionManager from "discourse/plugins/chat/discourse/lib/chat-channel-subscription-manager";
-import ChatChannelThreadSubscriptionManager from "discourse/plugins/chat/discourse/lib/chat-channel-thread-subscription-manager";
-import ChatMessageInteractor from "discourse/plugins/chat/discourse/lib/chat-message-interactor";
-import ChatMessage from "discourse/plugins/chat/discourse/models/chat-message";
+import * as ChatChannelSubscriptionManagerModule from "discourse/plugins/chat/discourse/lib/chat-channel-subscription-manager" with {
+  discourseImport: "optional",
+};
+import * as ChatChannelThreadSubscriptionManagerModule from "discourse/plugins/chat/discourse/lib/chat-channel-thread-subscription-manager" with {
+  discourseImport: "optional",
+};
+import * as ChatMessageInteractorModule from "discourse/plugins/chat/discourse/lib/chat-message-interactor" with {
+  discourseImport: "optional",
+};
+import * as ChatMessageModule from "discourse/plugins/chat/discourse/models/chat-message" with {
+  discourseImport: "optional",
+};
 
 function normalizeLocale(locale) {
   return locale?.toString()?.replaceAll("-", "_");
@@ -29,10 +37,12 @@ function initializeAiChatTranslation(api) {
     return;
   }
 
-  const currentUser = api.getCurrentUser();
-  if (ChatMessage.__aiChatTranslationPatched) {
+  const ChatMessage = ChatMessageModule?.default;
+  if (!ChatMessage || ChatMessage.__aiChatTranslationPatched) {
     return;
   }
+
+  const currentUser = api.getCurrentUser();
   ChatMessage.__aiChatTranslationPatched = true;
 
   function showOriginalByDefault() {
@@ -122,6 +132,20 @@ function initializeAiChatTranslation(api) {
       : "translation";
     this.incrementVersion();
   };
+
+  // Chat's split bundle exports ChatMessage, but not these internals.
+  const ChatMessageInteractor = ChatMessageInteractorModule?.default;
+  const ChatChannelSubscriptionManager =
+    ChatChannelSubscriptionManagerModule?.default;
+  const ChatChannelThreadSubscriptionManager =
+    ChatChannelThreadSubscriptionManagerModule?.default;
+  if (
+    !ChatMessageInteractor ||
+    !ChatChannelSubscriptionManager ||
+    !ChatChannelThreadSubscriptionManager
+  ) {
+    return;
+  }
 
   const secondaryActionsDescriptor = Object.getOwnPropertyDescriptor(
     ChatMessageInteractor.prototype,

@@ -1,10 +1,10 @@
-import { getOwner } from "@ember/owner";
 import { settled } from "@ember/test-helpers";
 import { setupTest } from "ember-qunit";
 import { module, test } from "qunit";
 import pretender from "discourse/tests/helpers/create-pretender";
 import AiChatTranslationLocalizationUpdateAdapter from "discourse/plugins/ai-chat-translation/discourse/lib/ai-chat-translation-localization-update-adapter";
-import ChatFabricators from "discourse/plugins/chat/discourse/lib/fabricators";
+import ChatChannel from "discourse/plugins/chat/discourse/models/chat-channel";
+import ChatMessage from "discourse/plugins/chat/discourse/models/chat-message";
 
 class TestSubscriptionManager {
   constructor(messagesManager) {
@@ -31,18 +31,14 @@ module(
   function (hooks) {
     setupTest(hooks);
 
-    hooks.beforeEach(function () {
-      this.fabricators = new ChatFabricators(getOwner(this));
-    });
-
     test("loads one localization only for a message already managed by the channel", async function (assert) {
       AiChatTranslationLocalizationUpdateAdapter.install(
         TestSubscriptionManager,
         () => true,
       );
 
-      const channel = this.fabricators.channel({ id: 1 });
-      const message = this.fabricators.message({ id: 10, channel });
+      const channel = ChatChannel.create({ id: 1 });
+      const message = ChatMessage.create(channel, { id: 10 });
       channel.messagesManager.addMessages([message]);
       const manager = new TestSubscriptionManager(channel.messagesManager);
 
@@ -87,8 +83,8 @@ module(
         () => false,
       );
 
-      const channel = this.fabricators.channel({ id: 2 });
-      const message = this.fabricators.message({ id: 20, channel });
+      const channel = ChatChannel.create({ id: 2 });
+      const message = ChatMessage.create(channel, { id: 20 });
       channel.messagesManager.addMessages([message]);
       const manager = new DisabledTestSubscriptionManager(
         channel.messagesManager,

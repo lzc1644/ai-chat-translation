@@ -4,8 +4,8 @@ import { module, test } from "qunit";
 import { logIn } from "discourse/tests/helpers/qunit-helpers";
 import I18n from "discourse-i18n";
 import aiChatTranslationInitializer from "discourse/plugins/ai-chat-translation/discourse/initializers/ai-chat-translation";
-import ChatMessageInteractor from "discourse/plugins/chat/discourse/lib/chat-message-interactor";
-import ChatFabricators from "discourse/plugins/chat/discourse/lib/fabricators";
+import * as ChatMessageInteractorModule from "discourse/plugins/chat/discourse/lib/chat-message-interactor";
+import ChatChannel from "discourse/plugins/chat/discourse/models/chat-channel";
 import ChatMessage from "discourse/plugins/chat/discourse/models/chat-message";
 
 module("Unit | AI chat translation | chat-message", function (hooks) {
@@ -31,9 +31,10 @@ module("Unit | AI chat translation | chat-message", function (hooks) {
     const oldLocale = I18n.locale;
     I18n.locale = "fr_CA";
 
-    const channel = new ChatFabricators(owner).channel({ id: 1 });
+    const channel = ChatChannel.create({ id: 1, status: "open" });
     const message = ChatMessage.create(channel, {
       id: 10,
+      user: currentUser,
       cooked: "<p>Hello</p>",
       ai_chat_localizations: [
         { locale: "fr", cooked: "<p>Bonjour</p>", source_hash: "hash" },
@@ -52,7 +53,13 @@ module("Unit | AI chat translation | chat-message", function (hooks) {
     message.toggleAiChatTranslation();
     assert.strictEqual(message.cooked, "<p>Hello</p>");
 
-    const interactor = new ChatMessageInteractor(owner, message);
+    I18n.locale = oldLocale;
+
+    if (!ChatMessageInteractorModule?.default) {
+      return;
+    }
+
+    const interactor = new ChatMessageInteractorModule.default(owner, message);
     assert.true(
       interactor.secondaryActions.some(
         (action) => action.id === "aiChatTranslate",
@@ -63,7 +70,5 @@ module("Unit | AI chat translation | chat-message", function (hooks) {
         (action) => action.id === "aiChatToggleTranslation",
       ),
     );
-
-    I18n.locale = oldLocale;
   });
 });
