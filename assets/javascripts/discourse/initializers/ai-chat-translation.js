@@ -2,8 +2,10 @@ import { ajax } from "discourse/lib/ajax";
 import { popupAjaxError } from "discourse/lib/ajax-error";
 import { automaticallyTranslate } from "discourse/lib/content-localization";
 import { withPluginApi } from "discourse/lib/plugin-api";
+import { excerpt } from "discourse/lib/text";
 import I18n, { i18n } from "discourse-i18n";
 import AiChatTranslationLocalizationUpdateAdapter from "discourse/plugins/ai-chat-translation/discourse/lib/ai-chat-translation-localization-update-adapter";
+import subscribeToChatUpdates from "discourse/plugins/ai-chat-translation/discourse/lib/ai-chat-translation-subscription";
 import * as ChatChannelSubscriptionManagerModule from "discourse/plugins/chat/discourse/lib/chat-channel-subscription-manager" with {
   discourseImport: "optional",
 };
@@ -68,6 +70,10 @@ function initializeAiChatTranslation(api) {
     ChatMessage.prototype,
     "cooked",
   );
+  const excerptDescriptor = Object.getOwnPropertyDescriptor(
+    ChatMessage.prototype,
+    "excerpt",
+  );
 
   Object.defineProperties(ChatMessage.prototype, {
     aiChatCurrentLocalization: {
@@ -112,6 +118,17 @@ function initializeAiChatTranslation(api) {
       },
     },
 
+    excerpt: {
+      get() {
+        if (this.aiChatShowingTranslation && !this.editing) {
+          return excerpt(this.aiChatCurrentLocalization.cooked, 150);
+        }
+
+        return excerptDescriptor.get.call(this);
+      },
+      set: excerptDescriptor.set,
+    },
+
     cooked: {
       get() {
         if (this.aiChatShowingTranslation) {
@@ -133,7 +150,7 @@ function initializeAiChatTranslation(api) {
     this.incrementVersion();
   };
 
-  // Chat's split bundle exports ChatMessage, but not these internals.
+  // Split Chat bundles expose the message model but not the subscription managers.
   const ChatMessageInteractor = ChatMessageInteractorModule?.default;
   const ChatChannelSubscriptionManager =
     ChatChannelSubscriptionManagerModule?.default;
@@ -144,6 +161,14 @@ function initializeAiChatTranslation(api) {
     !ChatChannelSubscriptionManager ||
     !ChatChannelThreadSubscriptionManager
   ) {
+    subscribeToChatUpdates(api, (stream, data) =>
+      AiChatTranslationLocalizationUpdateAdapter.handle(
+        stream,
+        data,
+        shouldFetchLocalization,
+        applyAiChatTranslationPayload,
+      ),
+    );
     return;
   }
 
@@ -210,13 +235,13 @@ function initializeAiChatTranslation(api) {
   AiChatTranslationLocalizationUpdateAdapter.install(
     ChatChannelSubscriptionManager,
     shouldFetchLocalization,
+    applyAiChatTranslationPayload,
   );
   AiChatTranslationLocalizationUpdateAdapter.install(
     ChatChannelThreadSubscriptionManager,
     shouldFetchLocalization,
+    applyAiChatTranslationPayload,
   );
-  patchSubscriptionManager(ChatChannelSubscriptionManager);
-  patchSubscriptionManager(ChatChannelThreadSubscriptionManager);
 }
 
 export default {
@@ -258,28 +283,4 @@ function applyAiChatTranslationPayload(message, args) {
   message.canTranslateChatMessage =
     args.canTranslateChatMessage ?? args.can_translate_chat_message ?? false;
   message.aiChatTranslationMode = null;
-}
-
-function patchSubscriptionManager(ManagerClass) {
-  const originalRefresh = ManagerClass.prototype.handleRefreshMessage;
-  ManagerClass.prototype.handleRefreshMessage = function (data) {
-    originalRefresh.call(this, data);
-
-    const message = this.messagesManager.findMessage(data.chat_message.id);
-    if (message) {
-      applyAiChatTranslationPayload(message, data.chat_message);
-      message.incrementVersion();
-    }
-  };
-
-  const originalEdit = ManagerClass.prototype.handleEditMessage;
-  ManagerClass.prototype.handleEditMessage = function (data) {
-    originalEdit.call(this, data);
-
-    const message = this.messagesManager.findMessage(data.chat_message.id);
-    if (message) {
-      applyAiChatTranslationPayload(message, data.chat_message);
-      message.incrementVersion();
-    }
-  };
 }

@@ -115,6 +115,7 @@ after_initialize do
     )
 
     Chat::MessageSerializer.prepend AiChatTranslation::ChatMessageSerializerExtension
+    Chat::InReplyToSerializer.prepend AiChatTranslation::MessageLocalizations
     Chat::MessagesQuery.singleton_class.prepend AiChatTranslation::MessagesQueryExtension
   end
 

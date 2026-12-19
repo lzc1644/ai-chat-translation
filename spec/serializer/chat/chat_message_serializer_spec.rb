@@ -39,6 +39,13 @@ describe Chat::MessageSerializer do
     expect(json[:ai_chat_localizations]).to contain_exactly(
       { locale: "fr", cooked: "<p>Bonjour</p>", source_hash: current_hash },
     )
+
+    reply = Fabricate(:chat_message, chat_channel: message.chat_channel, in_reply_to: message)
+    loaded_reply = Chat::MessagesQuery.base_query(channel: message.chat_channel).find(reply.id)
+    reply_json = described_class.new(loaded_reply, scope: guardian, root: false).as_json
+
+    expect(reply_json[:ai_chat_localizations]).to be_empty
+    expect(reply_json[:in_reply_to][:ai_chat_localizations]).to eq(json[:ai_chat_localizations])
   end
 
   it "marks translations outdated when no localization matches the current source hash" do
